@@ -4,6 +4,8 @@
 
 R code for the simulation study and real-data application presented in the accompanying paper.
 
+![Two-stage risk prediction for 180-day mortality in an oncology cohort. An EHR risk score is recalibrated using patient-reported outcomes available for a subset of patients.](two-stage-risk-prediction.png)
+
 [Overview](#overview) · [Repository structure](#repository-structure) · [Simulation settings](#simulation-settings) · [Getting started](#getting-started) · [Real-data application](#real-data-application)
 
 ---
