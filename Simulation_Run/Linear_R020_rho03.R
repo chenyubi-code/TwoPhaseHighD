@@ -6,6 +6,7 @@ library(nleqslv)
 library(MESS)
 library(glmnet)
 library(numDeriv)
+library(SuperLearner)
 source("Format_Data.R")
 source("Model_Estimation.R")
 source("Model_Evaluation.R")
@@ -88,7 +89,7 @@ for (iter in 1:m) {
   plFit_list <- Dat_PLFit(data.full, P1OnlyFit_List$X_gamma, P1OnlyFit_List$yhat.full, P1OnlyFit_List$fit)
   plauc_list <- Dat_auc_PL_var(data.full, plFit_list)
   
-  # Benchmark: fit the two stage model with no missing data
+  # Fully observed two-stage benchmark using the adaptive lasso score
   two_stage_fit_list <- Dat_twostage_XZ(data.full, P1OnlyFit_List$X_gamma)
   two_stage_auc_list <- Dat_fullauc(two_stage_fit_list$yhat)
   
@@ -102,6 +103,10 @@ for (iter in 1:m) {
   P1_SL_List <- SL_StageI(data.full, SL.library)
   plFit_SL <- SL_StageII(data.full, P1_SL_List)
   plauc_SL <- Dat_auc_SL(data.full, plFit_SL)
+
+  # Fully observed two-stage benchmark using the same Super Learner score
+  SL_benchmark_fit <- Dat_twostage_XZ(data.full, P1_SL_List$X_gamma)
+  SL_benchmark_auc_list <- Dat_fullauc(SL_benchmark_fit$yhat)
   
   results_list[[iter]] <- list(
     # Our Method Model
@@ -117,7 +122,9 @@ for (iter in 1:m) {
     cc_auc = P2auc_list$auc,
     # SuperLearner
     sl_coef = plFit_SL$beta.pl,
-    sl_auc = plauc_SL$auc
+    sl_auc = plauc_SL$auc,
+    sl_benchmark_coef = SL_benchmark_fit$beta,
+    sl_benchmark_auc = SL_benchmark_auc_list$auc
   )
 }
 
@@ -131,6 +138,8 @@ CC_coef <- t(sapply(results_list, function(x) x$cc_coef))
 CC_auc <- t(sapply(results_list, function(x) x$cc_auc))
 SL_coef <- t(sapply(results_list, function(x) x$sl_coef))
 SL_auc <- t(sapply(results_list, function(x) x$sl_auc))
+SL_benchmark_coef <- t(sapply(results_list, function(x) x$sl_benchmark_coef))
+SL_benchmark_auc <- t(sapply(results_list, function(x) x$sl_benchmark_auc))
 
 simulation_results <- list(
   Coef = Coef,
@@ -142,5 +151,7 @@ simulation_results <- list(
   CC_coef = CC_coef,
   CC_auc = CC_auc,
   SL_coef = SL_coef,
-  SL_auc = SL_auc
+  SL_auc = SL_auc,
+  SL_benchmark_coef = SL_benchmark_coef,
+  SL_benchmark_auc = SL_benchmark_auc
 )
