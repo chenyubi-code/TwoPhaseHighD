@@ -11,64 +11,47 @@ source("Format_Data.R")
 source("Model_Estimation.R")
 source("Model_Evaluation.R")
 
-###################################################  Set Parameters ######################################################### 
+###################################################  Set Parameters #########################################################
 
-# Total number of individuals in Phase I
 N <- 10000
-# Prevalence of y
-prob_y <- 0.2
-# Number of Phase I predictors, X
 dim_X <- 300
-# Number of Phase I non-zero predictors, X
-nonzero_X <- 10
-# Dimension of Phase II predictors, Z
-dim_Z <- 3
-# proportion of individuals in phase II sample
-prob_n_II <- 0.2
-# rho in covariance matrix
 rho <- 0.3
-# set log odds ratios for the nonzero X predictors
-nonzeroX_logOR <- c(log(2),-log(1.8),log(1.6),-log(1.4),log(1.2),log(2),-log(1.8),log(1.6),-log(1.4),log(1.2))
-# set log odds ratios for phase II predictors, Z
-Z_logOR <- c(log(1.5),log(2),-log(1.8))
-# number of beta coefficients in prediction model
-numbeta <- length(nonzeroX_logOR)+length(Z_logOR)+1
-# set log odds ratios for all X predictors
-X_logOR <- NULL
-for (i in 1:nonzero_X) {
-  X_logOR <- c(X_logOR,nonzeroX_logOR[i],rep(log(1),dim_X/nonzero_X-1))
-}
-# log odds ratios for all predictors
-gamma_logOR <- c(X_logOR,Z_logOR)
-# number of simulation iterations
-m <- 1000
-# Number of folds for Stage I sample splitting
-nfold <- 2
-# set the intercepts for Phase I and II model
-gamma_0 <- -2.102
+prob_y <- 0.2  # Target prevalence and spline knot for controls
+m <- 1000      # Simulation repetitions
+nfold <- 2     # Stage I sample splitting
+
+# Outcome model and joint covariance of X and Z (Equation 9).
+phi_0 <- -2.102
+theta <- rep(c(log(2), -log(1.8), log(1.6), -log(1.4), log(1.2)), 2)
+phi_Z <- c(log(1.5), log(2), -log(1.8))
+dim_Z <- length(phi_Z)
+phi <- generate_coefficients(dim_X, theta, phi_Z)
+Sigma <- stats::toeplitz(rho^(seq_len(dim_X + dim_Z) - 1))
+
+# Independent phase II sampling with a common probability.
+prob_n_II <- 0.2
+
 # Super Learner library
 SL.library <- c(
   "SL.glm",
   "SL.glmnet",
   "SL.randomForest",
-  "SL.rpart",      
-  "SL.nnet"         
+  "SL.rpart",
+  "SL.nnet"
 )
 
-###################################################  Fit Models ######################################################### 
+###################################################  Fit Models #########################################################
 
 results_list <- vector("list", m)
 
 for (iter in 1:m) {
   cat("Running iteration:", iter, "\n")
-  
+
   set.seed(iter)
-  
-  # generate full data
-  data.full1 <- data_gen(N, prob_y, nonzero_X, Z_logOR, rho, gamma_0)
-  R <- Dat_gensrs(prob_n_II,N)
-  data.full <- cbind(data.full1, R)
-  
+
+  data.full <- generate_full_data(N, Sigma, phi_0, phi)
+  data.full <- generate_availability(data.full, "srs", probability = prob_n_II)
+
   # Proposed method with adaptive lasso, including coefficient and AUC inference.
   stage_I <- stage_I_adaptive_lasso(data.full)
   availability <- fit_phase_II_availability(data.full, stage_I$prob_I, prob_y)
