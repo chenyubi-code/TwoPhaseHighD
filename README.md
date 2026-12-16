@@ -6,135 +6,136 @@ R code for the simulation study and real-data application presented in the accom
 
 ![Two-stage risk prediction for 180-day mortality in an oncology cohort. An EHR risk score is recalibrated using patient-reported outcomes available for a subset of patients.](two-stage-risk-prediction.png)
 
-[Overview](#overview) · [Repository structure](#repository-structure) · [Simulation settings](#simulation-settings) · [Getting started](#getting-started) · [Real-data application](#real-data-application)
+[Overview](#overview) · [Repository structure](#repository-structure) · [Simulation study](#simulation-study) · [Getting started](#getting-started) · [Real-data application](#real-data-application) · [Manuscript guide](#correspondence-with-the-manuscript)
 
 ---
 
 ## Overview
 
-This repository implements a two-stage modeling framework for risk prediction with high-dimensional two-phase data. It includes:
+The outcome `Y` and high-dimensional phase I predictors `X` are observed for everyone. Phase II predictors `Z` are observed only when `R = 1`.
 
-- **The proposed method**, with adaptive lasso or Super Learner used in stage I.
-- **Comparison methods**, including a two-stage benchmark fitted to fully observed simulated data and complete-case (CC) analysis.
-- **Model evaluation**, including log-odds ratio and area under the receiver operating characteristic curve (AUC) estimation.
-
-The adaptive-lasso implementation also provides asymptotic variance estimates for the log-odds ratios and AUC. The Super Learner implementation provides point estimates.
+- **Stage I** estimates a risk score from `X` using adaptive lasso or Super Learner with two-fold sample splitting.
+- **Stage II** recalibrates the score and adds `Z`, using an offset to adjust for phase II availability.
 
 ## Repository structure
 
-```text
-TwoPhaseHighD/
-├── README.md
-├── Format_Data.R          # Simulated data generation and formatting
-├── Model_Estimation.R     # Model fitting and coefficient estimation
-├── Model_Evaluation.R     # AUC estimation and evaluation
-├── Simulation_Run/        # Scripts for 18 simulation scenarios
-│   ├── Linear_*.R         # Linear missingness mechanism
-│   ├── Single_*.R         # Single-index missingness mechanism
-│   └── SRS_*.R            # Simple random sampling
-└── Data_Analysis.R        # Real-data analysis workflow
-```
+| File or directory | Purpose |
+|---|---|
+| [`Format_Data.R`](Format_Data.R) | Generate coefficients, complete data and availability indicators |
+| [`Model_Estimation.R`](Model_Estimation.R) | Fit risk and availability models and estimate coefficient variances |
+| [`Model_Evaluation.R`](Model_Evaluation.R) | Estimate the area under the ROC curve (AUC) and its variance |
+| [`Simulation_Run/`](Simulation_Run/) | One script per scenario |
+| [`Data_Analysis.R`](Data_Analysis.R) | Five-fold cross-validation of full-population AUC |
 
-| File or directory | Description |
-| :--- | :--- |
-| [`Format_Data.R`](Format_Data.R) | Functions for generating simulated datasets and phase-II observation indicators. |
-| [`Model_Estimation.R`](Model_Estimation.R) | Functions for fitting the proposed method with adaptive lasso or Super Learner in stage I, as well as the two-stage benchmark and CC models. Includes asymptotic variance estimation for the adaptive-lasso implementation. |
-| [`Model_Evaluation.R`](Model_Evaluation.R) | Functions for estimating AUC for the proposed and comparison methods, including asymptotic variance estimation for the proposed adaptive-lasso method. |
-| [`Simulation_Run/`](Simulation_Run/) | Scenario-specific scripts for generating data, fitting models, and collecting simulation results. |
-| [`Data_Analysis.R`](Data_Analysis.R) | Code illustrating the real-data application using electronic health records and patient survey information. |
+## Simulation study
 
-## Simulation settings
+### Simulation settings
 
-The simulation study covers **18 scenarios**, defined by combinations of the following design factors:
+The **18 scenarios** combine the following settings.
 
-| Design factor | Settings |
-| :--- | :--- |
-| Missingness mechanism | Linear, single-index (`Single`), or simple random sampling (`SRS`) |
-| Availability of phase-II predictors `Z` | 5% or 20% |
-| Correlation parameter `rho` | 0, 0.3, or 0.5 |
+| Setting | Values |
+|---|---|
+| Availability mechanism | Linear (`Linear`), single-index (`Single`) or simple random sampling (`SRS`) |
+| Target availability of `Z` | 5% or 20% |
+| Correlation between adjacent predictors (`rho`) | 0, 0.3 or 0.5 |
 
-Scenario filenames encode these settings. For example:
+Each scenario runs 1,000 repetitions with 10,000 subjects, 20% target outcome prevalence, 300 phase I predictors (10 nonzero coefficients) and 3 phase II predictors.
 
-```text
-Linear_R005_rho03.R
-│      │    └── Correlation parameter: 0.3
-│      └─────── Availability of Z: 5%
-└────────────── Linear missingness mechanism
-```
+### Comparison methods
 
-Each script generates simulated data, fits the proposed and comparison models, and collects coefficient and AUC estimates. The proposed adaptive-lasso method additionally returns asymptotic variance estimates.
+- Each **fully observed benchmark** reuses its learner's Stage I score and fits Stage II with `Z` available for everyone.
+- **Complete-case (CC) analysis** uses adaptive lasso in Stage I. Both stages and the simulated CC AUC use only subjects with `R = 1`.
 
 ## Getting started
 
-### 1. Download the repository
-
-Clone the repository, or download it as a ZIP file from GitHub:
+### Download the repository
 
 ```bash
 git clone https://github.com/chenyubi-code/TwoPhaseHighD.git
 cd TwoPhaseHighD
 ```
 
-### 2. Install the R dependencies
+### Install dependencies
 
-The simulation scripts and their configured Super Learner library use the following packages:
+Start R in the repository root. Install the simulation dependencies once.
 
 ```r
 install.packages(c(
-  "MASS",
-  "gam",
-  "nleqslv",
-  "MESS",
-  "glmnet",
-  "numDeriv",
-  "SuperLearner",
-  "randomForest",
-  "rpart",
-  "nnet"
+  "MASS", "gam", "nleqslv", "MESS", "glmnet", "numDeriv",
+  "SuperLearner", "randomForest", "rpart", "nnet"
 ))
 ```
 
-The `splines` package is included with R.
+For the real-data example alone, install `glmnet`.
 
-### 3. Run a simulation scenario
+### Run a simulation scenario
 
-Start R with the repository root as the working directory. The scenario scripts use relative paths to load the helper files.
-
-Load Super Learner and the spline functions before sourcing a scenario; the script loads its other packages:
+[`Linear_R005_rho0.R`](Simulation_Run/Linear_R005_rho0.R) uses linear availability, a 5% target and `rho = 0`. For a trial run, set `m <- 1` inside the script.
 
 ```r
-library(SuperLearner)
-library(splines)
-
-# Example: linear missingness, 5% availability of Z, rho = 0
 source("Simulation_Run/Linear_R005_rho0.R")
-
-# Inspect and save the results
 names(simulation_results)
-saveRDS(simulation_results, file = "Linear_R005_rho0_results.rds")
+saveRDS(simulation_results, "Linear_R005_rho0_results.rds")
 ```
 
-> **Runtime:** The example scenario is configured for 1,000 simulation iterations (`m <- 1000`) and may take substantial time to complete. For an initial trial, reduce `m` **inside the scenario script** before running it. Restore the original value for the full simulation study.
+### Simulation output
 
-### 4. Inspect the output
+In `simulation_results`, coefficient matrices are `m × 5` (intercept, Stage I score and three `Z` coefficients). AUC matrices are `1 × m`.
 
-The scenario scripts collect results in the `simulation_results` object:
-
-```text
-simulation_results
-├── Coef / Var_coef         # Proposed adaptive-lasso method: coefficients and variances
-├── Auc / Var_auc           # Proposed adaptive-lasso method: AUC and variance
-├── Two_stage_coef          # Fully observed two-stage benchmark: coefficients
-├── Two_stage_auc           # Fully observed two-stage benchmark: AUC
-├── CC_coef / CC_auc        # Complete-case analysis: coefficients and AUC
-└── SL_coef / SL_auc        # Proposed Super Learner method: coefficients and AUC
-```
-
-Results remain in the R session unless explicitly saved, for example with `saveRDS()` as shown above.
+| Method or quantity | Coefficients | AUC |
+|---|---|---|
+| Proposed (adaptive lasso) | `Coef` | `Auc` |
+| Adaptive lasso asymptotic variances | `Var_coef` | `Var_auc` |
+| Adaptive lasso benchmark | `Two_stage_coef` | `Two_stage_auc` |
+| Complete cases | `CC_coef` | `CC_auc` |
+| Proposed (Super Learner) | `SL_coef` | `SL_auc` |
+| Super Learner benchmark | `SL_benchmark_coef` | `SL_benchmark_auc` |
 
 ## Real-data application
 
-[`Data_Analysis.R`](Data_Analysis.R) illustrates the application of the proposed method to mortality risk prediction among oncology patients. The analysis combines electronic health records from the **University of Pennsylvania Health System (UPHS)** with patient survey information.
+### Analysis workflow
 
-> **Data availability:** The patient-level data are not publicly available because of privacy, ethical, and institutional restrictions. The script is provided to illustrate the analytical workflow; the real-data results cannot be reproduced from this public repository alone.
+The study combined electronic health records and patient surveys to predict 180-day mortality among oncology patients at the University of Pennsylvania Health System.
 
+`five_fold_auc()` stratifies five folds by `Y` and `R`. Within each training set, Stage I uses adaptive lasso with two-fold sample splitting. All four AUC estimates target the full population, including the availability-adjusted CC estimates.
+
+### Input data
+
+Supply a `study` list with consistent subject order.
+
+| Input | Description |
+|---|---|
+| `X` | Fully observed numeric phase I matrix |
+| `Z` | Numeric phase II matrix. Missing values are allowed when `R = 0`. |
+| `Y`, `R` | Binary outcome and phase II availability vectors (0/1) |
+| `xr` | Column indices of `X` for availability model II (10 in the study) |
+
+### Example usage
+
+```r
+source("Data_Analysis.R")
+study <- readRDS("analysis_data.rds")  # Your own prepared data
+auc_by_fold <- with(study, five_fold_auc(X, Z, Y, R, xr))
+cbind(mean = colMeans(auc_by_fold), sd = apply(auc_by_fold, 2, sd))
+```
+
+### Output
+
+The five rows represent held-out folds. Columns are `Two-Stage I`, `Two-Stage II`, `Two-Stage CC (I)` and `Two-Stage CC (II)`.
+
+Availability model I fits a residual spline within each outcome group. Model II adds the `X` columns indexed by `xr`. Both CC columns use the same risk predictions.
+
+### Data availability
+
+Patient-level data are not publicly available because of privacy, ethical and institutional restrictions. The script illustrates AUC estimation with your own data.
+
+## Correspondence with the manuscript
+
+| Manuscript results | Relevant scripts or outputs |
+|---|---|
+| Tables 1–2 | Adaptive lasso results and benchmarks from `Linear_*.R` |
+| Figure 1 and Appendix Figure A1 | `Auc`, `CC_auc` and `Two_stage_auc` from `Linear_*.R` |
+| Appendix Tables A2–A3 | `SRS_*.R` |
+| Appendix Tables A4–A5 | `Single_*.R` |
+| Appendix Tables A8–A9 | Super Learner results and benchmarks from `Linear_*.R` |
+| Table 3 (AUC) | First three columns of `five_fold_auc()` |
