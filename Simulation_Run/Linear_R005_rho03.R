@@ -44,13 +44,13 @@ for (i in 1:nonzero_X) {
 gamma_logOR <- c(X_logOR,Z_logOR)
 # number of simulation iterations
 m <- 1000
-# number of folds for cross-fitting
+# Number of folds for Stage I sample splitting
 nfold <- 2
 # set the intercepts for Phase I and II model
 gamma_0 <- -2.102
 tao_00 <- -11.23
 tao_01 <- -12.018
-# superlearner libraries
+# Super Learner library
 SL.library <- c(
   "SL.glm",
   "SL.glmnet",
@@ -82,49 +82,46 @@ for (iter in 1:m) {
   data.full.y0 <- cbind(data.full.y0, R)
   data.full <- rbind(data.full.y1, data.full.y0)
   
-  # fit the phase I model using X that are available for all 
-  P1OnlyFit_List <- Dat_adaLasso_crossfit(data.full)
-  
-  # fit the phase II model and calculate the auc using spline term only to model missingness
-  plFit_list <- Dat_PLFit(data.full, P1OnlyFit_List$X_gamma, P1OnlyFit_List$yhat.full, P1OnlyFit_List$fit)
-  plauc_list <- Dat_auc_PL_var(data.full, plFit_list)
-  
-  # Fully observed two-stage benchmark using the adaptive lasso score
-  two_stage_fit_list <- Dat_twostage_XZ(data.full, P1OnlyFit_List$X_gamma)
-  two_stage_auc_list <- Dat_fullauc(two_stage_fit_list$yhat)
-  
-  # CC: fit the two stage model for individuals with Z available
-  data.P2 <- data.full[which(data.full$R == 1),]
-  P2OnlyFit_List <- Dat_adaLasso_crossfit(data.P2)
-  P2Fit_list <- Dat_twostage_CC(data.P2, P2OnlyFit_List)
-  P2auc_list <- Dat_fullauc(P2Fit_list$yhat)
-  
-  # Super Learner
-  P1_SL_List <- SL_StageI(data.full, SL.library)
-  plFit_SL <- SL_StageII(data.full, P1_SL_List)
-  plauc_SL <- Dat_auc_SL(data.full, plFit_SL)
+  # Proposed method with adaptive lasso, including coefficient and AUC inference.
+  stage_I <- stage_I_adaptive_lasso(data.full)
+  availability <- fit_phase_II_availability(data.full, stage_I$prob_I, prob_y)
+  stage_II <- stage_II_proposed(data.full, stage_I$score, availability)
+  inference <- stage_II_variance(data.full, stage_I, availability, stage_II)
+  auc_fit <- proposed_auc_variance(data.full, stage_II, availability, inference)
 
-  # Fully observed two-stage benchmark using the same Super Learner score
-  SL_benchmark_fit <- Dat_twostage_XZ(data.full, P1_SL_List$X_gamma)
-  SL_benchmark_auc_list <- Dat_fullauc(SL_benchmark_fit$yhat)
-  
+  # Fully observed benchmark using the same adaptive lasso score.
+  benchmark <- stage_II_logistic(data.full, stage_I$score)
+  benchmark_auc <- model_auc(benchmark$risk)
+
+  # Fit both stages on complete cases.
+  data.cc <- data.full[data.full$R == 1, , drop = FALSE]
+  cc_stage_I <- stage_I_adaptive_lasso(data.cc)
+  cc_fit <- stage_II_logistic(data.cc, cc_stage_I$score)
+  cc_auc <- model_auc(cc_fit$risk)
+
+  # Super Learner uses the same availability and Stage II models.
+  sl_stage_I <- stage_I_super_learner(data.full, SL.library)
+  sl_availability <- fit_phase_II_availability(data.full, sl_stage_I$prob_I, prob_y)
+  sl_stage_II <- stage_II_proposed(data.full, sl_stage_I$score, sl_availability)
+  sl_auc <- proposed_auc(data.full, sl_stage_II)
+
+  # Fully observed benchmark using the same Super Learner score.
+  sl_benchmark <- stage_II_logistic(data.full, sl_stage_I$score)
+  sl_benchmark_auc <- model_auc(sl_benchmark$risk)
+
   results_list[[iter]] <- list(
-    # Our Method Model
-    coef = plFit_list$beta.pl,
-    var_coef = plFit_list$var,
-    auc = plauc_list$auc,
-    var_auc = plauc_list$var,
-    # Benchmark: Two-stage Model
-    two_stage_coef = two_stage_fit_list$beta,
-    two_stage_auc = two_stage_auc_list$auc,
-    # CC
-    cc_coef = P2Fit_list$beta,
-    cc_auc = P2auc_list$auc,
-    # SuperLearner
-    sl_coef = plFit_SL$beta.pl,
-    sl_auc = plauc_SL$auc,
-    sl_benchmark_coef = SL_benchmark_fit$beta,
-    sl_benchmark_auc = SL_benchmark_auc_list$auc
+    coef = stage_II$beta,
+    var_coef = inference$var,
+    auc = auc_fit$auc,
+    var_auc = auc_fit$var,
+    two_stage_coef = benchmark$beta,
+    two_stage_auc = benchmark_auc$auc,
+    cc_coef = cc_fit$beta,
+    cc_auc = cc_auc$auc,
+    sl_coef = sl_stage_II$beta,
+    sl_auc = sl_auc$auc,
+    sl_benchmark_coef = sl_benchmark$beta,
+    sl_benchmark_auc = sl_benchmark_auc$auc
   )
 }
 
